@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
+import { orderItems } from '../lib/contentOrder'
 import { Swiper, SwiperSlide } from 'swiper/react'
 import { Navigation, Pagination, FreeMode, Mousewheel } from 'swiper/modules'
 import 'swiper/css'
@@ -19,13 +20,12 @@ export default function Experience() {
   const [experiences, setExperiences] = useState<Experience[]>([])
 
   useEffect(() => {
-    supabase
-      .from('experience')
-      .select('*')
-      .order('created_at', { ascending: false })
-      .then(({ data }) => {
-        if (data) setExperiences(data)
-      })
+    Promise.all([
+      supabase.from('experience').select('*').order('created_at', { ascending: false }),
+      supabase.from('site_content').select('value').eq('key', 'experience_order').maybeSingle(),
+    ]).then(([experienceResult, orderResult]) => {
+      if (experienceResult.data) setExperiences(orderItems(experienceResult.data, orderResult.data?.value))
+    })
   }, [])
 
   return (

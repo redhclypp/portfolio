@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { Link } from 'react-router-dom'
 import { useSiteContent } from '../hooks/useSiteContent'
+import { orderItems } from '../lib/contentOrder'
 import { Swiper, SwiperSlide } from 'swiper/react'
 import { Navigation, Pagination, FreeMode, Mousewheel } from 'swiper/modules'
 import 'swiper/css'
@@ -113,11 +114,12 @@ export default function Projects() {
   const { content } = useSiteContent()
 
   useEffect(() => {
-    supabase
-      .from('projects')
-      .select('*')
-      .order('created_at', { ascending: false })
-      .then(({ data }) => { if (data) setProjects(data) })
+    Promise.all([
+      supabase.from('projects').select('*').order('created_at', { ascending: false }),
+      supabase.from('site_content').select('value').eq('key', 'projects_order').maybeSingle(),
+    ]).then(([projectsResult, orderResult]) => {
+      if (projectsResult.data) setProjects(orderItems(projectsResult.data, orderResult.data?.value))
+    })
   }, [])
 
   return (

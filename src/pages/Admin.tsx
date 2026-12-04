@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { useNavigate, Link } from 'react-router-dom'
+import { moveItem, orderItems } from '../lib/contentOrder'
 
 type Project = {
   id: string; title: string; type: string
@@ -63,6 +64,9 @@ export default function Admin() {
   const [thumbPreview, setThumbPreview] = useState<string | null>(null)
   const [projects, setProjects] = useState<Project[]>([])
   const [projectSearch, setProjectSearch] = useState('')
+  const [draggedProjectId, setDraggedProjectId] = useState<string | null>(null)
+  const [draggedExperienceId, setDraggedExperienceId] = useState<string | null>(null)
+  const [savingOrder, setSavingOrder] = useState(false)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [isEditing, setIsEditing] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -92,12 +96,22 @@ export default function Admin() {
   }, [])
 
   const fetchProjects = async () => {
-    const { data } = await supabase.from('projects').select('*').order('created_at', { ascending: false })
-    if (data) setProjects(data)
+    const [projectsResult, orderResult] = await Promise.all([
+      supabase.from('projects').select('*').order('created_at', { ascending: false }),
+      supabase.from('site_content').select('value').eq('key', 'projects_order').maybeSingle(),
+    ])
+    if (projectsResult.error) { showToast(`Gagal memuat project: ${projectsResult.error.message}`, false); return }
+    if (orderResult.error) { showToast(`Gagal memuat urutan project: ${orderResult.error.message}`, false); return }
+    if (projectsResult.data) setProjects(orderItems(projectsResult.data, orderResult.data?.value))
   }
   const fetchExperiences = async () => {
-    const { data } = await supabase.from('experience').select('*').order('created_at', { ascending: false })
-    if (data) setExperiences(data)
+    const [experienceResult, orderResult] = await Promise.all([
+      supabase.from('experience').select('*').order('created_at', { ascending: false }),
+      supabase.from('site_content').select('value').eq('key', 'experience_order').maybeSingle(),
+    ])
+    if (experienceResult.error) { showToast(`Gagal memuat experience: ${experienceResult.error.message}`, false); return }
+    if (orderResult.error) { showToast(`Gagal memuat urutan experience: ${orderResult.error.message}`, false); return }
+    if (experienceResult.data) setExperiences(orderItems(experienceResult.data, orderResult.data?.value))
   }
   const fetchCertificates = async () => {
     const { data } = await supabase.from('certificates').select('*').order('created_at', { ascending: false })
@@ -235,6 +249,46 @@ export default function Admin() {
     if (error) { showToast('Gagal hapus experience', false); return }
     setExperiences(prev => prev.filter(e => e.id !== id))
     showToast('Experience berhasil dihapus')
+  }
+
+  const saveProjectOrder = async (sourceId: string, targetId: string) => {
+    const previous = projects
+    const next = moveItem(projects, sourceId, targetId)
+    if (next === previous) return
+
+    setProjects(next)
+    setSavingOrder(true)
+    const { error } = await supabase.from('site_content').upsert(
+      { key: 'projects_order', value: JSON.stringify(next.map(project => project.id)) },
+      { onConflict: 'key' },
+    )
+    setSavingOrder(false)
+    if (error) {
+      setProjects(previous)
+      showToast(`Gagal menyimpan urutan project: ${error.message}`, false)
+      return
+    }
+    showToast('Urutan project berhasil disimpan')
+  }
+
+  const saveExperienceOrder = async (sourceId: string, targetId: string) => {
+    const previous = experiences
+    const next = moveItem(experiences, sourceId, targetId)
+    if (next === previous) return
+
+    setExperiences(next)
+    setSavingOrder(true)
+    const { error } = await supabase.from('site_content').upsert(
+      { key: 'experience_order', value: JSON.stringify(next.map(experience => experience.id)) },
+      { onConflict: 'key' },
+    )
+    setSavingOrder(false)
+    if (error) {
+      setExperiences(previous)
+      showToast(`Gagal menyimpan urutan experience: ${error.message}`, false)
+      return
+    }
+    showToast('Urutan experience berhasil disimpan')
   }
 
   const handleDeleteCertificate = async (id: string) => {
@@ -474,11 +528,36 @@ export default function Admin() {
                 <input type="search" value={projectSearch} onChange={e => setProjectSearch(e.target.value)} placeholder="Cari nama, kategori, atau tag..." aria-label="Cari project" />
                 {projectSearch && <button type="button" onClick={() => setProjectSearch('')} aria-label="Hapus pencarian">×</button>}
               </label>
+              <p className="admin-order-hint">
+                {projectSearch ? 'Hapus pencarian untuk mengatur urutan project.' : 'Seret item untuk mengatur urutan project di portfolio.'}
+              </p>
               <div className="admin-project-list">
                 {projects.length === 0 && <div className="admin-empty">Belum ada project. Tambahkan project pertamamu lewat form.</div>}
                 {projects.length > 0 && filteredProjects.length === 0 && <div className="admin-empty">Project tidak ditemukan. Coba kata kunci lain.</div>}
                 {filteredProjects.map(p => (
-                  <div key={p.id} className={`admin-project-item ${selectedId === p.id ? 'selected' : ''}`} onClick={() => handleSelect(p)}>
+                  <div
+                    key={p.id}
+                    className={`admin-project-item ${selectedId === p.id ? 'selected' : ''} ${draggedProjectId === p.id ? 'is-dragging' : ''}`}
+                    onClick={() => handleSelect(p)}
+                    draggable={!projectSearch && !savingOrder}
+                    onDragStart={e => {
+                      e.dataTransfer.effectAllowed = 'move'
+                      e.dataTransfer.setData('text/plain', p.id)
+                      setDraggedProjectId(p.id)
+                    }}
+                    onDragEnd={() => setDraggedProjectId(null)}
+                    onDragOver={e => {
+                      if (!projectSearch && !savingOrder) {
+                        e.preventDefault()
+                        e.dataTransfer.dropEffect = 'move'
+                      }
+                    }}
+                    onDrop={e => {
+                      e.preventDefault()
+                      void saveProjectOrder(e.dataTransfer.getData('text/plain'), p.id)
+                    }}
+                  >
+                    <span className="admin-drag-handle" aria-hidden="true">⠿</span>
                     <div className="admin-project-thumb">
                       {p.thumbnail ? <img src={p.thumbnail} alt={p.title} /> : <span>{p.title.charAt(0)}</span>}
                     </div>
@@ -537,10 +616,33 @@ export default function Admin() {
                 <div className="admin-panel-label">EXPERIENCE LIST</div>
                 <h2 className="admin-panel-title">Experiences <span className="admin-count">{experiences.length}</span></h2>
               </div>
+              <p className="admin-order-hint">Seret item untuk mengatur urutan experience di portfolio.</p>
               <div className="admin-project-list">
                 {experiences.length === 0 && <div className="admin-empty">Belum ada experience</div>}
                 {experiences.map(exp => (
-                  <div key={exp.id} className={`admin-project-item ${selectedExpId === exp.id ? 'selected' : ''}`} onClick={() => handleSelectExperience(exp)}>
+                  <div
+                    key={exp.id}
+                    className={`admin-project-item ${selectedExpId === exp.id ? 'selected' : ''} ${draggedExperienceId === exp.id ? 'is-dragging' : ''}`}
+                    onClick={() => handleSelectExperience(exp)}
+                    draggable={!savingOrder}
+                    onDragStart={e => {
+                      e.dataTransfer.effectAllowed = 'move'
+                      e.dataTransfer.setData('text/plain', exp.id)
+                      setDraggedExperienceId(exp.id)
+                    }}
+                    onDragEnd={() => setDraggedExperienceId(null)}
+                    onDragOver={e => {
+                      if (!savingOrder) {
+                        e.preventDefault()
+                        e.dataTransfer.dropEffect = 'move'
+                      }
+                    }}
+                    onDrop={e => {
+                      e.preventDefault()
+                      void saveExperienceOrder(e.dataTransfer.getData('text/plain'), exp.id)
+                    }}
+                  >
+                    <span className="admin-drag-handle" aria-hidden="true">⠿</span>
                     <div className="admin-project-info">
                       <div className="admin-project-name">{exp.role}</div>
                       <div className="admin-project-type">{exp.org}</div>
