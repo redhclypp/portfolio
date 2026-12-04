@@ -41,7 +41,7 @@ export default function Hero() {
   return (
     <section id="hero">
       <div className="lanyard-3d-wrap">
-        <LanyardScene photoSrc={content.hero_photo || '/IMG_20260517_104625.jpg'} />
+        <LanyardScene photoSrc={content.hero_photo || '/ft ak.jpg'} />
       </div>
 
       <div className="hero-left">
