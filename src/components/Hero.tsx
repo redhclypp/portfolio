@@ -81,6 +81,7 @@ export default function Hero() {
           />
         </div>
       </div>
+      <img className="ocean-shore" src="/assets/1.png" alt="" aria-hidden="true" />
     </section>
   )
 }

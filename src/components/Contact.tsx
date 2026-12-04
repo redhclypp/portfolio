@@ -27,7 +27,7 @@ export default function Contact() {
     <section id="contact">
       <div className="contact-inner" data-aos="fade-up">
 
-        <div className="sec-label" style={{ justifyContent: 'center' }} data-aos="fade-up">Contact</div>
+        <div className="sec-label" data-aos="fade-up">Contact</div>
         <h2 className="contact-big mix-title">
           <span className="s">L</span>et's{' '}
           <span style={{ background: 'linear-gradient(90deg,var(--cyan),var(--blue))', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>

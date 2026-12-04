@@ -36,6 +36,7 @@ export default function About() {
 
   return (
     <section id="about">
+      <img className="ocean-turtle about-turtle" src="/assets/2.png" alt="" aria-hidden="true" />
       <div className="sec-label" data-aos="fade-up">About Me</div>
 
       <div className="abt-grid" data-aos="fade-up">

@@ -11,6 +11,8 @@ const links = [
 
 export default function Navbar() {
   const [open, setOpen] = useState(false)
+  const [scrolled, setScrolled] = useState(false)
+  const [activeSection, setActiveSection] = useState('hero')
 
   // Lock body scroll while the mobile menu is open
   useEffect(() => {
@@ -18,8 +20,29 @@ export default function Navbar() {
     return () => { document.body.style.overflow = '' }
   }, [open])
 
+  useEffect(() => {
+    const updateScrollState = () => {
+      setScrolled(window.scrollY > 24)
+
+      const marker = window.scrollY + window.innerHeight * 0.32
+      let currentSection = 'hero'
+      document.querySelectorAll('section[id]').forEach(section => {
+        if ((section as HTMLElement).offsetTop <= marker) currentSection = section.id
+      })
+      setActiveSection(currentSection)
+    }
+
+    updateScrollState()
+    window.addEventListener('scroll', updateScrollState, { passive: true })
+    window.addEventListener('resize', updateScrollState)
+    return () => {
+      window.removeEventListener('scroll', updateScrollState)
+      window.removeEventListener('resize', updateScrollState)
+    }
+  }, [])
+
   return (
-    <nav>
+    <nav className={scrolled ? 'is-scrolled' : undefined} data-theme={activeSection}>
       <div className="nav-brand">
         <span className="nav-name">Meysya's Portfolio</span>
       </div>
